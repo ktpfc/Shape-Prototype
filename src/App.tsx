@@ -1,0 +1,132 @@
+import { PROMPTS } from "./data";
+import { StoreProvider, useShape } from "./store";
+import { Home } from "./screens/Home";
+import { JapanPage } from "./screens/JapanPage";
+import { PARTICIPANT, TASK, TASK_2_PATH, url } from "./mode";
+import { Search } from "./screens/Search";
+import { Handover, PlannerScreen } from "./screens/Planner";
+import { ActivitySheet, AdvisorSheet, AskSheet, AuthSheet, Browser, ShareSheet, TripScreen } from "./screens/Trip";
+import { Handoff, Sent } from "./screens/Handoff";
+
+const NAV: { group: string; items: [string, string][] }[] = [
+  { group: "Search", items: [["home", "Homepage"], ["japan", "Japan page · after closing search"], ["search", "Search · default"], ["searching", "Searching"], ["results", "Results · trip idea detected"], ["results-plain", "Results · destination only"]] },
+  { group: "Trip planner · conversation", items: [["handover", "Search → planner loading"], ["planner", "Picks up your search"], ["planner-all", "Full conversation · from “Japan”"], ["planner-stays", "Adaptive · stays & onsens"], ["planner-budget", "Adaptive · budget"], ["review", "Review your brief"], ["building", "Building the itinerary"], ["ready", "Draft ready"]] },
+  { group: "Itinerary", items: [["trip", "Flights, hotels & tours"], ["swap", "Swap a hotel"], ["search-hotels", "Search connectors · hotels"], ["ask", "Ask AI to change it"], ["share", "Share with someone"]] },
+  { group: "Advisor", items: [["connecting", "Invite · connecting"], ["live", "Live co-planning"], ["handoff", "Hand off to a specialist"], ["sent", "Sent to advisor"]] },
+];
+
+function currentId(s: ReturnType<typeof useShape>) {
+  if (s.screen === "search") return !s.query ? "search" : s.searching ? "searching" : s.reading?.isPlanning ? "results" : "results-plain";
+  if (s.screen === "trip") {
+    if (s.overlay?.type === "swap") return "swap";
+    if (s.overlay?.type === "ask") return "ask";
+    if (s.overlay?.type === "auth") return "save-out";
+    if (s.overlay?.type === "share") return "share";
+    if (s.overlay?.type === "advisor") return s.live === "connecting" ? "connecting" : "live";
+    return "trip";
+  }
+  if (s.screen === "planner") {
+    if (s.planPhase === "ready") return "ready";
+    if (s.planPhase === "building") return "building";
+    return s.current === "review" ? "review" : s.current === "stays" || s.current === "bath" ? "planner-stays" : s.current === "budget" ? "planner-budget" : "planner";
+  }
+  if (s.screen === "handoff") return s.handoffMode === "book" ? "book" : "handoff";
+  return s.screen === "home" && s.page === "japan" ? "japan" : s.screen;
+}
+
+function ProtoNav() {
+  const s = useShape();
+  const cur = currentId(s);
+  return (
+    <nav className="proto-nav" aria-label="Prototype screens">
+      <h1>TA Agentic Experience</h1>
+      <p>Shape: customers plan a whole luxury trip, from a search to an advisor. Jump to any screen.</p>
+      <div className="proto-nav__group">
+        <h2>Participant links</h2>
+        <ol>
+          <li><a href={url("/")} target="_blank" rel="noreferrer">Task 1 · Japan page (view only) ↗</a></li>
+          <li><a href={url(TASK_2_PATH)} target="_blank" rel="noreferrer">Task 2 · Search open ↗</a></li>
+        </ol>
+      </div>
+      {NAV.map((g) => (
+        <div key={g.group} className="proto-nav__group">
+          <h2>{g.group}</h2>
+          <ol>
+            {g.items.map(([id, label]) => (
+              <li key={id}><a href={`#${id}`} className={cur === id ? "is-current" : ""} aria-current={cur === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); s.jump(id); }}>{label}</a></li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      <div className="proto-nav__group">
+        <h2>Try a search</h2>
+        <div className="proto-nav__prompts">
+          {PROMPTS.map((p) => <button key={p} onClick={() => s.search(p)}>“{p}”</button>)}
+          <button onClick={() => s.search("Japan")}>“Japan”</button>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+function Phone() {
+  const s = useShape();
+  const o = s.overlay;
+  return (
+    <div className="device">
+      <div className="chrome chrome--top"><img src="assets/chrome-top.png" alt="" /></div>
+      <div className={`screen${o ? " is-stacked" : ""}`} id="screen">
+        {s.page === "japan" ? <JapanPage /> : <Home />}
+        <div className="layer--base" style={{ position: "absolute", inset: 0, pointerEvents: s.screen === "home" ? "none" : undefined }}>
+          {s.screen === "search" && <Search />}
+          {s.screen === "handover" && <Handover />}
+          {s.screen === "planner" && <PlannerScreen />}
+          {s.screen === "trip" && <TripScreen />}
+          {s.screen === "handoff" && <Handoff />}
+          {s.screen === "sent" && <Sent />}
+        </div>
+        {o?.type === "swap" && <Browser key={`s${o.slot}`} mode={{ kind: "swap", slot: o.slot }} />}
+        {o?.type === "add" && <Browser key={`a${o.day}`} mode={{ kind: "add", day: o.day }} />}
+        {o?.type === "ask" && <AskSheet />}
+        {o?.type === "advisor" && <AdvisorSheet />}
+        {o?.type === "auth" && <AuthSheet intent={o.intent} />}
+        {o?.type === "share" && <ShareSheet />}
+        {o?.type === "activity" && <ActivitySheet />}
+        {s.toast && <div className="toast" role="status">{s.toast}</div>}
+      </div>
+      <div className="chrome chrome--bottom"><img src="assets/chrome-bottom.png" alt="" /></div>
+    </div>
+  );
+}
+
+// Participant views (/ and /task-2): just the phone, without the screen list, so user-testing
+// participants aren't distracted. The facilitator view keeps the list for jumping between screens.
+
+/** Task 2: a way back to the start if a participant gets stuck. Reloading clears everything. */
+function RestartTask2() {
+  const restart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (window.confirm("Start Task 2 again from the beginning? Anything you've done in this task will be cleared.")) window.location.assign(url(TASK_2_PATH));
+  };
+  return (
+    <p className="restart">
+      Stuck? <a href={url(TASK_2_PATH)} onClick={restart}>Go back to the start of Task 2</a>
+    </p>
+  );
+}
+
+function Stage() {
+  return (
+    <>
+      {!PARTICIPANT && <ProtoNav />}
+      <div className="stage">
+        <Phone />
+        {TASK === "2" && <RestartTask2 />}
+      </div>
+    </>
+  );
+}
+
+export default function App() {
+  return <StoreProvider><Stage /></StoreProvider>;
+}

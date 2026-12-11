@@ -1,0 +1,24 @@
+// How the prototype was opened, from the URL path.
+//   /                          Task 1 (participants): the Japan page, view only (scroll only)
+//   /task-2                    Task 2 (participants): search already open, fully interactive
+//   (FACILITATOR_PATH)         Facilitator view, with the screen list. Never linked from a participant view.
+// Any other path (or an edited link) opens Task 1, so participants always land at the start of the test.
+// Older links still work: ?participant&task=2 opens Task 2, and ?participant on its own opens Task 1.
+//
+// The facilitator path only hides the facilitator view; it isn't a password. Anyone who has the link can open it.
+export const FACILITATOR_PATH = "/facilitate-avrzp9jcz4";
+export const TASK_2_PATH = "/task-2";
+
+/** Where the app is hosted: "/" locally and on Vercel, "/Shape-Prototype/" on GitHub Pages. */
+export const BASE = import.meta.env.BASE_URL;
+/** A full link to one of the paths above, inside wherever the app is hosted. */
+export const url = (p: string) => BASE + p.replace(/^\//, "");
+
+const pathname = window.location.pathname;
+const path = ("/" + (pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname.replace(/^\//, ""))).replace(/\/+$/, "") || "/";
+const params = new URLSearchParams(window.location.search);
+
+export const PARTICIPANT = path !== FACILITATOR_PATH;
+export const TASK: "1" | "2" | null = PARTICIPANT ? (path === TASK_2_PATH || params.get("task") === "2" ? "2" : "1") : null;
+/** Task 1: the Japan page only scrolls; nothing on it responds to taps. */
+export const VIEW_ONLY = TASK === "1";
